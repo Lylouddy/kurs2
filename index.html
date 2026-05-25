@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Сравнение SIR-моделей</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+    font-family: Arial, sans-serif;
+    background:#f4f6f9;
+    margin:0;
+    padding:20px;
+}
+
+.container{
+    max-width:1500px;
+    margin:auto;
+    background:white;
+    padding:25px;
+    border-radius:15px;
+    box-shadow:0 0 20px rgba(0,0,0,0.1);
+}
+
+h1{
+    text-align:center;
+    margin-bottom:30px;
+}
+
+h2{
+    text-align:center;
+    margin-top:40px;
+}
+
+.controls{
+    background:#eef2f7;
+    padding:20px;
+    border-radius:10px;
+    margin-bottom:30px;
+}
+
+.control-group{
+    margin-bottom:15px;
+}
+
+label{
+    display:inline-block;
+    width:360px;
+    font-weight:bold;
+}
+
+input[type="range"]{
+    width:300px;
+}
+
+.value{
+    display:inline-block;
+    width:80px;
+    text-align:right;
+    font-weight:bold;
+}
+
+.stats{
+    margin-top:20px;
+    padding:15px;
+    background:white;
+    border-radius:10px;
+    border:1px solid #ddd;
+}
+
+.stat-item{
+    margin-bottom:10px;
+    font-size:16px;
+}
+
+.buttons{
+    margin-top:20px;
+}
+
+button{
+    padding:10px 20px;
+    border:none;
+    border-radius:8px;
+    background:#1976d2;
+    color:white;
+    font-size:15px;
+    cursor:pointer;
+    margin-right:10px;
+}
+
+button:hover{
+    background:#1258a8;
+}
+
+.chart-container{
+    margin-top:20px;
+    height:500px;
+}
+
+.checkbox-group{
+    margin-top:15px;
+    font-size:16px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Сравнение детерминированной и стохастической SIR-моделей</h1>
+
+<div class="controls">
+
+<div class="control-group">
+<label>Коэффициент заражения β:</label>
+<input type="range" id="beta" min="0.1" max="2" step="0.01" value="0.4">
+<span class="value" id="betaValue">0.4</span>
+</div>
+
+<div class="control-group">
+<label>Коэффициент выздоровления γ:</label>
+<input type="range" id="gamma" min="0.01" max="1" step="0.01" value="0.1">
+<span class="value" id="gammaValue">0.1</span>
+</div>
+
+<div class="control-group">
+<label>Интенсивность шума заражения σ₁:</label>
+<input type="range" id="sigma1" min="0" max="0.5" step="0.01" value="0.05">
+<span class="value" id="sigma1Value">0.05</span>
+</div>
+
+<div class="control-group">
+<label>Интенсивность шума выздоровления σ₂:</label>
+<input type="range" id="sigma2" min="0" max="0.5" step="0.01" value="0.03">
+<span class="value" id="sigma2Value">0.03</span>
+</div>
+
+<div class="control-group">
+<label>Начальное число восприимчивых S₀:</label>
+<input type="range" id="S0" min="100" max="5000" step="10" value="990">
+<span class="value" id="S0Value">990</span>
+</div>
+
+<div class="control-group">
+<label>Начальное число инфицированных I₀:</label>
+<input type="range" id="I0" min="1" max="500" step="1" value="10">
+<span class="value" id="I0Value">10</span>
+</div>
+
+<div class="control-group">
+<label>Количество стохастических траекторий:</label>
+<input type="range" id="trajectories" min="1" max="10" step="1" value="5">
+<span class="value" id="trajectoriesValue">5</span>
+</div>
+
+<div class="checkbox-group">
+<input type="checkbox" id="showDeterministic" checked>
+<label for="showDeterministic">
+Показать детерминированную траекторию на стохастическом графике
+</label>
+</div>
+
+<div class="stats">
+
+<div class="stat-item">
+<strong>Базовое репродуктивное число R₀:</strong>
+<span id="R0Value">4.0</span>
+</div>
+
+<div class="stat-item">
+<strong>Статус эпидемии:</strong>
+<span id="status">Эпидемия развивается</span>
+</div>
+
+<div class="stat-item">
+<strong>Максимум инфицированных:</strong>
+<span id="maxInfected">0</span>
+</div>
+
+<div class="stat-item">
+<strong>Время пика эпидемии:</strong>
+<span id="peakTime">0</span>
+</div>
+
+</div>
+
+<div class="buttons">
+
+<button onclick="runSimulation()">
+Запустить моделирование
+</button>
+
+<button onclick="resetModel()">
+Сбросить параметры
+</button>
+
+</div>
+
+</div>
+
+<h2>Детерминированная SIR-модель</h2>
+
+<div class="chart-container">
+<canvas id="deterministicChart"></canvas>
+</div>
+
+<h2>Стохастическая SIR-модель</h2>
+
+<div class="chart-container">
+<canvas id="stochasticChart"></canvas>
+</div>
+
+</div>
+
+<script>
+
+// ======================================
+// СОЗДАНИЕ ГРАФИКОВ
+// ======================================
+
+const deterministicChart = new Chart(
+    document.getElementById('deterministicChart'),
+    {
+
+    type:'line',
+
+    data:{
+        datasets:[]
+    },
+
+    options:{
+
+        responsive:true,
+
+        plugins:{
+            title:{
+                display:true,
+                text:'Детерминированная SIR-модель'
+            }
+        },
+
+        scales:{
+
+            x:{
+                type:'linear',
+                title:{
+                    display:true,
+                    text:'Время'
+                }
+            },
+
+            y:{
+                beginAtZero:true,
+                title:{
+                    display:true,
+                    text:'Численность'
+                }
+            }
+        }
+    }
+});
+
+const stochasticChart = new Chart(
+    document.getElementById('stochasticChart'),
+    {
+
+    type:'line',
+
+    data:{
+        datasets:[]
+    },
+
+    options:{
+
+        responsive:true,
+
+        plugins:{
+            title:{
+                display:true,
+                text:'Стохастическая SIR-модель'
+            }
+        },
+
+        scales:{
+
+            x:{
+                type:'linear',
+                title:{
+                    display:true,
+                    text:'Время'
+                }
+            },
+
+            y:{
+                beginAtZero:true,
+                title:{
+                    display:true,
+                    text:'Численность'
+                }
+            }
+        }
+    }
+});
+
+// ======================================
+// ОБНОВЛЕНИЕ ЗНАЧЕНИЙ
+// ======================================
+
+function updateValues(){
+
+    const ids = [
+        'beta',
+        'gamma',
+        'sigma1',
+        'sigma2',
+        'S0',
+        'I0',
+        'trajectories'
+    ];
+
+    ids.forEach(id => {
+
+        document.getElementById(id + 'Value').textContent =
+            document.getElementById(id).value;
+    });
+
+    const beta =
+        parseFloat(document.getElementById('beta').value);
+
+    const gamma =
+        parseFloat(document.getElementById('gamma').value);
+
+    const R0 = beta / gamma;
+
+    document.getElementById('R0Value').textContent =
+        R0.toFixed(2);
+
+    if(R0 > 1){
+
+        document.getElementById('status').textContent =
+            'Эпидемия развивается';
+
+        document.getElementById('status').style.color =
+            'red';
+
+    }else{
+
+        document.getElementById('status').textContent =
+            'Эпидемия затухает';
+
+        document.getElementById('status').style.color =
+            'green';
+    }
+}
+
+// ======================================
+// NORMAL RANDOM
+// ======================================
+
+function gaussianRandom(){
+
+    let u = 0;
+    let v = 0;
+
+    while(u === 0) u = Math.random();
+    while(v === 0) v = Math.random();
+
+    return Math.sqrt(-2 * Math.log(u))
+        * Math.cos(2 * Math.PI * v);
+}
+
+// ======================================
+// ДЕТЕРМИНИРОВАННАЯ SIR
+// ======================================
+
+function solveDeterministicSIR(){
+
+    const beta =
+        parseFloat(document.getElementById('beta').value);
+
+    const gamma =
+        parseFloat(document.getElementById('gamma').value);
+
+    const S0 =
+        parseFloat(document.getElementById('S0').value);
+
+    const I0 =
+        parseFloat(document.getElementById('I0').value);
+
+    const R0_initial = 0;
+
+    const N = S0 + I0 + R0_initial;
+
+    const dt = 0.1;
+    const T = 100;
+
+    let S = S0;
+    let I = I0;
+    let R = R0_initial;
+
+    const sData = [];
+    const iData = [];
+    const rData = [];
+
+    for(let t = 0; t <= T; t += dt){
+
+        sData.push({x:t, y:S});
+        iData.push({x:t, y:I});
+        rData.push({x:t, y:R});
+
+        const dS =
+            -beta * S * I / N;
+
+        const dI =
+            beta * S * I / N - gamma * I;
+
+        const dR =
+            gamma * I;
+
+        S += dS * dt;
+        I += dI * dt;
+        R += dR * dt;
+    }
+
+    deterministicChart.data.datasets = [
+
+        {
+            label:'S(t)',
+            data:sData,
+            borderColor:'blue',
+            borderWidth:2,
+            tension:0.25,
+            fill:false
+        },
+
+        {
+            label:'I(t)',
+            data:iData,
+            borderColor:'red',
+            borderWidth:2,
+            tension:0.25,
+            fill:false
+        },
+
+        {
+            label:'R(t)',
+            data:rData,
+            borderColor:'green',
+            borderWidth:2,
+            tension:0.25,
+            fill:false
+        }
+    ];
+
+    deterministicChart.update();
+
+    return iData;
+}
+
+// ======================================
+// СТОХАСТИЧЕСКАЯ SIR
+// ======================================
+
+function runStochasticSimulation(deterministicI){
+
+    stochasticChart.data.datasets = [];
+
+    const beta =
+        parseFloat(document.getElementById('beta').value);
+
+    const gamma =
+        parseFloat(document.getElementById('gamma').value);
+
+    const sigma1 =
+        parseFloat(document.getElementById('sigma1').value);
+
+    const sigma2 =
+        parseFloat(document.getElementById('sigma2').value);
+
+    const S0 =
+        parseFloat(document.getElementById('S0').value);
+
+    const I0 =
+        parseFloat(document.getElementById('I0').value);
+
+    const trajectories =
+        parseInt(document.getElementById('trajectories').value);
+
+    const R0_initial = 0;
+
+    const N = S0 + I0 + R0_initial;
+
+    const dt = 0.1;
+    const T = 100;
+
+    let globalMaxI = 0;
+    let globalPeakTime = 0;
+
+    let averageData = [];
+
+    for(let i = 0; i <= T / dt; i++){
+
+        averageData.push({
+            x:i * dt,
+            y:0
+        });
+    }
+
+    for(let k = 0; k < trajectories; k++){
+
+        let S = S0;
+        let I = I0;
+        let R = R0_initial;
+
+        let infectedData = [];
+
+        for(let step = 0; step <= T / dt; step++){
+
+            const t = step * dt;
+
+            infectedData.push({
+                x:t,
+                y:I
+            });
+
+            averageData[step].y += I;
+
+            if(I > globalMaxI){
+
+                globalMaxI = I;
+                globalPeakTime = t;
+            }
+
+            const infection =
+                beta * S * I / N;
+
+            const recovery =
+                gamma * I;
+
+            const dW1 =
+                Math.sqrt(dt) * gaussianRandom();
+
+            const dW2 =
+                Math.sqrt(dt) * gaussianRandom();
+
+            const newS =
+                S
+                - infection * dt
+                - sigma1 * infection * dW1;
+
+            const newI =
+                I
+                + (infection - recovery) * dt
+                + sigma1 * infection * dW1
+                - sigma2 * I * dW2;
+
+            const newR =
+                R
+                + recovery * dt
+                + sigma2 * I * dW2;
+
+            S = Math.max(newS,0);
+            I = Math.max(newI,0);
+            R = Math.max(newR,0);
+        }
+
+        stochasticChart.data.datasets.push({
+
+            label:'Траектория ' + (k + 1),
+
+            data:infectedData,
+
+            borderColor:
+                `hsla(${k * 60}, 70%, 50%, 0.45)`,
+
+            borderWidth:1.5,
+
+            tension:0.25,
+
+            fill:false,
+
+            pointRadius:0,
+
+            order:2
+        });
+    }
+
+    averageData.forEach(point => {
+
+        point.y /= trajectories;
+    });
+
+    // Средняя траектория
+
+    stochasticChart.data.datasets.push({
+
+        label:'Средняя стохастическая',
+
+        data:averageData,
+
+        borderColor:'red',
+
+        borderWidth:3,
+
+        tension:0.25,
+
+        fill:false,
+
+        pointRadius:0,
+
+        order:1
+    });
+
+    // Детерминированная траектория
+
+    if(document.getElementById('showDeterministic').checked){
+
+        stochasticChart.data.datasets.push({
+
+            label:'Детерминированная',
+
+            data:deterministicI,
+
+            borderColor:'rgba(80,80,80,0.9)',
+
+            borderWidth:2,
+
+            borderDash:[10,5],
+
+            tension:0.25,
+
+            fill:false,
+
+            pointRadius:0,
+
+            order:0
+        });
+    }
+
+    stochasticChart.update();
+
+    document.getElementById('maxInfected').textContent =
+        globalMaxI.toFixed(2);
+
+    document.getElementById('peakTime').textContent =
+        globalPeakTime.toFixed(2);
+}
+
+// ======================================
+// ОСНОВНАЯ ФУНКЦИЯ
+// ======================================
+
+function runSimulation(){
+
+    updateValues();
+
+    const deterministicI =
+        solveDeterministicSIR();
+
+    runStochasticSimulation(deterministicI);
+}
+
+// ======================================
+// СБРОС
+// ======================================
+
+function resetModel(){
+
+    document.getElementById('beta').value = 0.4;
+    document.getElementById('gamma').value = 0.1;
+    document.getElementById('sigma1').value = 0.05;
+    document.getElementById('sigma2').value = 0.03;
+    document.getElementById('S0').value = 990;
+    document.getElementById('I0').value = 10;
+    document.getElementById('trajectories').value = 5;
+
+    runSimulation();
+}
+
+// ======================================
+// EVENTS
+// ======================================
+
+document.querySelectorAll('input').forEach(input => {
+
+    input.addEventListener('input', () => {
+
+        updateValues();
+    });
+});
+
+// ======================================
+// START
+// ======================================
+
+updateValues();
+runSimulation();
+
+</script>
+
+</body>
+</html>
